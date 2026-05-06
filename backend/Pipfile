@@ -10,6 +10,8 @@ djangorestframework = "*"
 django-cors-headers = "*"
 python-dotenv = "*"
 mysqlclient = "*"
+sentence-transformers = "*"
+PyPDF2 = "*"
 
 [dev-packages]
 pytest = "*"
