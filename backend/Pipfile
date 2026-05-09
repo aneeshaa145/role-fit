@@ -5,13 +5,13 @@ name = "pypi"
 
 [packages]
 scikit-learn = "*"
+mysqlclient = "*"
+sentence-transformers = "*"
+PyPDF2 = "*"
 django = "*"
 djangorestframework = "*"
 django-cors-headers = "*"
 python-dotenv = "*"
-mysqlclient = "*"
-sentence-transformers = "*"
-PyPDF2 = "*"
 
 [dev-packages]
 pytest = "*"

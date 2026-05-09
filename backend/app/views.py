@@ -1,42 +1,69 @@
+import logging
+
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.parsers import JSONParser
-import logging
-from PyPDF2 import PdfReader
-from io import BytesIO
-from .models import Resume, JobDescription, Analysis
+
+from .models import Analysis, JobDescription, Resume
 from .serializers import AnalysisSerializer, AnalyzeInputSerializer
 from .services.analyzer import analyze_resume
+from .services.resume_parser import extract_text_from_pdf
 
 logger = logging.getLogger(__name__)
 
-
 class ResumeUploadView(APIView):
+    parser_classes = [MultiPartParser, FormParser]
+
     def post(self, request):
         uploaded_file = request.FILES.get("file")
 
         if not uploaded_file:
-            return Response({"error": "No file uploaded"}, status=400)
+            return Response(
+                {
+                    "success": False,
+                    "error": "No file uploaded"
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        print("FILE RECEIVED:", uploaded_file.name)
+        print("FILE SIZE:", uploaded_file.size)
 
         try:
-            pdf = PdfReader(BytesIO(uploaded_file.read()))
-            text = ""
+            # Extract text from the uploaded PDF and save only the text
+            text = extract_text_from_pdf(uploaded_file)
 
-            for page in pdf.pages:
-                text += page.extract_text() or ""
+            print("EXTRACTED TEXT LENGTH:", len(text))
+            print("FIRST 300 CHARS:", repr(text[:300]))
 
+            # Save to database without any legacy file field
             resume = Resume.objects.create(text=text)
 
-            return Response({
-                "message": "Resume processed successfully",
-                "resume_id": resume.id
-            })
+            print("RESUME SAVED WITH ID:", resume.id)
+
+            return Response(
+                {
+                    "success": True,
+                    "data": {
+                        "resume_id": resume.id
+                    }
+                },
+                status=status.HTTP_200_OK
+            )
 
         except Exception as e:
-            return Response({"error": str(e)}, status=400)
+            import traceback
+            traceback.print_exc()
 
-
+            return Response(
+                {
+                    "success": False,
+                    "error": str(e)
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
 class AnalyzeView(APIView):
     parser_classes = [JSONParser]
 
@@ -44,7 +71,7 @@ class AnalyzeView(APIView):
         serializer = AnalyzeInputSerializer(data=request.data)
 
         if not serializer.is_valid():
-            logger.warning(f'Analyze validation failed: {serializer.errors}')
+            logger.warning('Analyze validation failed: %s', serializer.errors)
             return Response({
                 'success': False,
                 'data': None,
@@ -52,15 +79,15 @@ class AnalyzeView(APIView):
                 'details': serializer.errors
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        data = serializer.validated_data
-        resume_id = data['resume_id']
-        job_text = data['job_description']
-        job_title = data['title']
+        validated = serializer.validated_data
+        resume_id = validated['resume_id']
+        job_description = validated['job_description']
+        title = validated.get('title', 'Job Role')
 
         try:
             resume = Resume.objects.get(id=resume_id)
         except Resume.DoesNotExist:
-            logger.error(f'Analyze failed: Resume ID {resume_id} not found')
+            logger.error('Analyze failed: Resume ID %s not found', resume_id)
             return Response({
                 'success': False,
                 'data': None,
@@ -68,9 +95,9 @@ class AnalyzeView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
         try:
-            result = analyze_resume(resume.text, job_text)
+            result = analyze_resume(resume.text, job_description)
         except Exception as exc:
-            logger.error(f'Analyze failed during AI processing: {str(exc)}')
+            logger.exception('Analyze failed during AI processing')
             return Response({
                 'success': False,
                 'data': None,
@@ -78,7 +105,7 @@ class AnalyzeView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         try:
-            job = JobDescription.objects.create(title=job_title, description=job_text)
+            job = JobDescription.objects.create(title=title, description=job_description)
             analysis = Analysis.objects.create(
                 resume=resume,
                 job=job,
@@ -87,7 +114,8 @@ class AnalyzeView(APIView):
                 missing_skills=result['missing_skills'],
                 suggestions=result['suggestions'],
             )
-            logger.info(f'Analysis completed successfully: ID {analysis.id}')
+
+            logger.info('Analysis completed successfully: ID %s', analysis.id)
             return Response({
                 'success': True,
                 'data': {
@@ -99,8 +127,9 @@ class AnalyzeView(APIView):
                 },
                 'error': None
             }, status=status.HTTP_200_OK)
+
         except Exception as exc:
-            logger.error(f'Analyze failed during database save: {str(exc)}')
+            logger.exception('Analyze failed during database save')
             return Response({
                 'success': False,
                 'data': None,

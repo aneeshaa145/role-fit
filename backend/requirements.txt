@@ -1,0 +1,9 @@
+Django
+djangorestframework
+django-cors-headers
+python-dotenv
+mysqlclient
+PyPDF2
+scikit-learn
+sentence-transformers
+numpy

@@ -2,7 +2,7 @@ from django.db import models
 from django.db.models import JSONField
 # Create your models here.
 class Resume(models.Model):
-    text = models.TextField(blank=True)
+    text = models.TextField()
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
 class JobDescription(models.Model):
@@ -15,8 +15,8 @@ class Analysis(models.Model):
     job = models.ForeignKey(JobDescription, on_delete=models.CASCADE)
 
     match_score = models.FloatField()
-    matched_skills = models.TextField()
-    missing_skills = models.TextField()
-    suggestions = models.TextField()
+    matched_skills = JSONField(blank=True, default=list)
+    missing_skills = JSONField(blank=True, default=list)
+    suggestions = JSONField(blank=True, default=dict)
 
     created_at = models.DateTimeField(auto_now_add=True)

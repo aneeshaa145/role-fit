@@ -7,29 +7,37 @@ const api = axios.create({
     },
 })
 
+/**
+ * Upload Resume PDF
+ */
 export async function uploadResume(file) {
+    if (!file) throw new Error("File is required")
+
     const formData = new FormData()
     formData.append('file', file)
 
     try {
-        const response = await api.post('upload/', formData, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-            },
-        })
+        const response = await api.post('upload/', formData)
+
         const data = response.data
+
         if (!data.success) {
             throw new Error(data.error || 'Upload failed')
         }
-        return data.data // { resume_id, file_url }
+
+        return data.data // { resume_id }
     } catch (err) {
-        console.error("Upload Error:", err.response?.data)
+        console.error("Upload Error:", err.response?.data || err.message)
         throw err
     }
 }
 
+/**
+ * Analyze Resume
+ */
 export async function analyzeResume(resume_id, job_description, title) {
     if (!resume_id) throw new Error("resume_id is required")
+    if (!job_description) throw new Error("job_description is required")
 
     try {
         const response = await api.post('analyze/', {
@@ -37,13 +45,16 @@ export async function analyzeResume(resume_id, job_description, title) {
             job_description,
             title,
         })
+
         const data = response.data
+
         if (!data.success) {
             throw new Error(data.error || 'Analysis failed')
         }
-        return data.data // { analysis_id, match_score, matched_skills, missing_skills, suggestions }
+
+        return data.data
     } catch (err) {
-        console.error("Analyze Error:", err.response?.data)
+        console.error("Analyze Error:", err.response?.data || err.message)
         throw err
     }
 }
